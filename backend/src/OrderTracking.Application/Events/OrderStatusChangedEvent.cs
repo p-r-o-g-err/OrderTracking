@@ -8,7 +8,7 @@ public sealed record OrderStatusChangedEvent
     public string Status { get; init; }
     public DateTimeOffset ChangedAt { get; init; }
 
-    public string Type => "order.status.changed.v1";
+    public string Type { get; init; } = "order.status.changed.v1";
 
     public OrderStatusChangedEvent(
         Guid eventId,

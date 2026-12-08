@@ -1,0 +1,125 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Confluent.Kafka;
+using Microsoft.EntityFrameworkCore;
+using OrderTracking.Application.Events;
+using OrderTracking.Domain.Enums;
+using OrderTracking.Infrastructure.Persistence;
+
+namespace OrderTracking.Api.BackgroundServices;
+
+public sealed class OrderStatusEventConsumer(
+    IConsumer<string, string> consumer,
+    IServiceScopeFactory scopeFactory,
+    IConfiguration configuration,
+    ILogger<OrderStatusEventConsumer> logger) : BackgroundService
+{
+    private static readonly TimeSpan ConsumeRetryInterval = TimeSpan.FromSeconds(1);
+
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private readonly string _topic = configuration["Kafka:Topics:OrderStatusChanged"]
+        ?? throw new InvalidOperationException(
+            "Kafka topic 'Kafka:Topics:OrderStatusChanged' is not configured.");
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        consumer.Subscribe(_topic);
+
+        try
+        {
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                ConsumeResult<string, string> result;
+                try
+                {
+                    result = await Task.Run(
+                        () => consumer.Consume(stoppingToken),
+                        stoppingToken);
+                }
+                catch (ConsumeException exception) when (!exception.Error.IsFatal)
+                {
+                    logger.LogWarning(exception, "Kafka consume failed; retrying.");
+                    await Task.Delay(ConsumeRetryInterval, stoppingToken);
+                    continue;
+                }
+
+                var payload = result.Message.Value;
+                if (string.IsNullOrWhiteSpace(payload))
+                {
+                    throw new InvalidDataException(
+                        $"Kafka message at {result.TopicPartitionOffset} has an empty payload.");
+                }
+
+                var statusChangedEvent =
+                    JsonSerializer.Deserialize<OrderStatusChangedEvent>(payload, SerializerOptions)
+                    ?? throw new InvalidDataException(
+                        $"Kafka message at {result.TopicPartitionOffset} contains an empty event.");
+
+                ValidateEvent(statusChangedEvent, result.TopicPartitionOffset);
+                await SaveToInboxAsync(statusChangedEvent, payload, stoppingToken);
+
+                consumer.Commit(result);
+                logger.LogInformation(
+                    "Stored order status event {EventId} from Kafka offset {Offset}.",
+                    statusChangedEvent.EventId,
+                    result.TopicPartitionOffset);
+            }
+        }
+        finally
+        {
+            consumer.Close();
+        }
+    }
+
+    private async Task SaveToInboxAsync(
+        OrderStatusChangedEvent statusChangedEvent,
+        string payload,
+        CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+        var alreadyReceived = await context.InboxMessages
+            .AnyAsync(message => message.EventId == statusChangedEvent.EventId, cancellationToken);
+
+        if (!alreadyReceived)
+        {
+            context.InboxMessages.Add(
+                new InboxMessage(
+                    statusChangedEvent.EventId,
+                    statusChangedEvent.OrderId,
+                    payload,
+                    DateTimeOffset.UtcNow));
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static void ValidateEvent(
+        OrderStatusChangedEvent statusChangedEvent,
+        TopicPartitionOffset offset)
+    {
+        var isKnownStatus = Enum.TryParse<OrderStatus>(
+            statusChangedEvent.Status,
+            ignoreCase: false,
+            out var status);
+
+        if (statusChangedEvent.Type != "order.status.changed.v1"
+            || statusChangedEvent.EventId == Guid.Empty
+            || statusChangedEvent.OrderId == Guid.Empty
+            || string.IsNullOrWhiteSpace(statusChangedEvent.OrderNumber)
+            || !isKnownStatus
+            || status.ToString() != statusChangedEvent.Status
+            || statusChangedEvent.ChangedAt == default)
+        {
+            throw new InvalidDataException(
+                $"Kafka message at {offset} does not match the order status event contract.");
+        }
+    }
+}

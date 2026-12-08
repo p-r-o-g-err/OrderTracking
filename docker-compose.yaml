@@ -45,6 +45,24 @@ services:
       retries: 12
       start_period: 20s
 
+  kafka-init:
+    image: apache/kafka:3.9.1
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/opt/kafka/bin/kafka-topics.sh"]
+    command:
+      - --bootstrap-server
+      - kafka:19092
+      - --create
+      - --if-not-exists
+      - --topic
+      - ${KAFKA_ORDER_STATUS_TOPIC:-order-status-changed}
+      - --partitions
+      - "1"
+      - --replication-factor
+      - "1"
+
   backend:
     profiles: ["api"]
     build:
@@ -55,13 +73,15 @@ services:
       ASPNETCORE_HTTP_PORTS: "8080"
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-order_tracking};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD}"
       Kafka__BootstrapServers: kafka:19092
+      Kafka__ConsumerGroupId: order-tracking-api
+      Kafka__Topics__OrderStatusChanged: ${KAFKA_ORDER_STATUS_TOPIC:-order-status-changed}
     ports:
       - "${API_HOST_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
 
 volumes:
   postgres_data:

@@ -12,6 +12,7 @@ public sealed class AppDbContext : DbContext
 
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -62,6 +63,20 @@ public sealed class AppDbContext : DbContext
                 message.PublishedAt,
                 message.NextAttemptAt,
                 message.CreatedAt
+            });
+        });
+
+        modelBuilder.Entity<InboxMessage>(entity =>
+        {
+            entity.HasKey(message => message.EventId);
+            entity.Property(message => message.Payload).IsRequired();
+            entity.Property(message => message.ReceivedAt).IsRequired();
+            entity.Property(message => message.LastError).HasMaxLength(2000);
+            entity.HasIndex(message => new
+            {
+                message.NotifiedAt,
+                message.NextAttemptAt,
+                message.ReceivedAt
             });
         });
     }

@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Confluent.Kafka;
 using Microsoft.EntityFrameworkCore;
 using OrderTracking.Api.BackgroundServices;
+using OrderTracking.Api.Hubs;
 using OrderTracking.Api.Middleware;
 using OrderTracking.Application.Interfaces;
 using OrderTracking.Application.Services;
@@ -15,6 +16,8 @@ var connectionString = builder.Configuration.GetConnectionString("DefaultConnect
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is not configured.");
 var kafkaBootstrapServers = builder.Configuration["Kafka:BootstrapServers"]
     ?? throw new InvalidOperationException("Kafka bootstrap servers are not configured.");
+var kafkaConsumerGroupId = builder.Configuration["Kafka:ConsumerGroupId"]
+    ?? throw new InvalidOperationException("Kafka consumer group ID is not configured.");
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
@@ -28,9 +31,20 @@ builder.Services.AddSingleton<IProducer<string, string>>(_ =>
         Acks = Acks.All,
         MessageTimeoutMs = 10000
     }).Build());
+builder.Services.AddSingleton<IConsumer<string, string>>(_ =>
+    new ConsumerBuilder<string, string>(new ConsumerConfig
+    {
+        BootstrapServers = kafkaBootstrapServers,
+        GroupId = kafkaConsumerGroupId,
+        AutoOffsetReset = AutoOffsetReset.Earliest,
+        EnableAutoCommit = false
+    }).Build());
 builder.Services.AddHostedService<OutboxPublisher>();
+builder.Services.AddHostedService<OrderStatusEventConsumer>();
+builder.Services.AddHostedService<InboxSignalRPublisher>();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
+builder.Services.AddSignalR();
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -57,5 +71,6 @@ app.UseHttpsRedirection();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<OrderStatusHub>("/hubs/order-status");
 
 app.Run();
