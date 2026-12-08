@@ -28,6 +28,9 @@ public sealed class OrderRepository : IOrderRepository
             .AsNoTracking()
             .SingleOrDefaultAsync(order => order.Id == id, cancellationToken);
 
+    public Task<Order?> GetTrackedByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        _context.Orders.SingleOrDefaultAsync(order => order.Id == id, cancellationToken);
+
     public async Task<long> GetNextOrderSequenceValueAsync(CancellationToken cancellationToken)
     {
         var sequenceValues = await _context.Database
@@ -37,10 +40,14 @@ public sealed class OrderRepository : IOrderRepository
         return sequenceValues.Single();
     }
 
-    public async Task AddAsync(Order order, CancellationToken cancellationToken)
-    {
+    public async Task AddAsync(Order order, CancellationToken cancellationToken) =>
         await _context.Orders.AddAsync(order, cancellationToken);
 
+    public void AddStatusHistory(OrderStatusHistory statusHistory) =>
+        _context.Add(statusHistory);
+
+    public async Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
         try
         {
             await _context.SaveChangesAsync(cancellationToken);

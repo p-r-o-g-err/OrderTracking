@@ -35,6 +35,24 @@ public sealed class OrdersController(IOrderService orderService) : ControllerBas
         return order is null ? NotFound() : Ok(Map(order));
     }
 
+    /// <summary>Changes the status of an order.</summary>
+    /// <param name="id">Unique identifier of the order.</param>
+    /// <param name="request">The new order status.</param>
+    /// <param name="cancellationToken">Token used to cancel the request.</param>
+    [HttpPatch("{id:guid}/status")]
+    [ProducesResponseType(typeof(OrderResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<OrderResponse>> ChangeStatusAsync(
+        Guid id,
+        ChangeOrderStatusRequest request,
+        CancellationToken cancellationToken)
+    {
+        var order = await orderService.ChangeStatusAsync(id, request.Status, cancellationToken);
+        return order is null ? NotFound() : Ok(Map(order));
+    }
+
     /// <summary>Creates a new order.</summary>
     /// <param name="request">Order description.</param>
     /// <param name="cancellationToken">Token used to cancel the request.</param>

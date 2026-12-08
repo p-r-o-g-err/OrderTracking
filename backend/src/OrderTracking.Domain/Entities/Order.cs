@@ -37,7 +37,7 @@ public class Order
         _statusHistory.Add(new OrderStatusHistory(Id, Status, CreatedAt));
     }
 
-    public void ChangeStatus(OrderStatus status)
+    public OrderStatusHistory? ChangeStatus(OrderStatus status)
     {
         if (!Enum.IsDefined(status))
         {
@@ -46,7 +46,7 @@ public class Order
 
         if (Status == status)
         {
-            return;
+            return null;
         }
 
         var isAllowedTransition = Status switch
@@ -64,8 +64,10 @@ public class Order
         }
 
         var changedAt = DateTimeOffset.UtcNow;
-        _statusHistory.Add(new OrderStatusHistory(Id, status, changedAt));
+        var statusHistory = new OrderStatusHistory(Id, status, changedAt);
+        _statusHistory.Add(statusHistory);
         Status = status;
         UpdatedAt = changedAt;
+        return statusHistory;
     }
 }

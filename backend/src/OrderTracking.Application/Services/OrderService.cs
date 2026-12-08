@@ -2,6 +2,7 @@ using OrderTracking.Application.Interfaces;
 using OrderTracking.Application.Models;
 using OrderTracking.Application.Exceptions;
 using OrderTracking.Domain.Entities;
+using OrderTracking.Domain.Enums;
 
 namespace OrderTracking.Application.Services;
 
@@ -26,6 +27,30 @@ public sealed class OrderService(IOrderRepository orderRepository) : IOrderServi
         var order = new Order(orderNumber, description);
 
         await orderRepository.AddAsync(order, cancellationToken);
+        await orderRepository.SaveChangesAsync(cancellationToken);
+        return Map(order);
+    }
+
+    public async Task<OrderDto?> ChangeStatusAsync(
+        Guid id,
+        OrderStatus status,
+        CancellationToken cancellationToken)
+    {
+        var order = await orderRepository.GetTrackedByIdAsync(id, cancellationToken);
+        if (order is null)
+        {
+            return null;
+        }
+
+        var statusHistory = order.ChangeStatus(status);
+        if (statusHistory is null)
+        {
+            return Map(order);
+        }
+
+        orderRepository.AddStatusHistory(statusHistory);
+        await orderRepository.SaveChangesAsync(cancellationToken);
+
         return Map(order);
     }
 
