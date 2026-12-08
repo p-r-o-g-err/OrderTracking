@@ -56,6 +56,15 @@ docker compose --profile api down
 
 ## Тесты
 
+Интеграционные тесты запускают временный PostgreSQL-контейнер, поэтому для них нужен Docker Desktop.
+
 ```powershell
-dotnet test backend\OrderTracking.slnx
+dotnet restore backend\OrderTracking.slnx --source https://api.nuget.org/v3/index.json
+dotnet test backend\OrderTracking.slnx --no-restore
+```
+
+Только unit-тесты:
+
+```powershell
+dotnet test backend\tests\OrderTracking.UnitTests\OrderTracking.UnitTests.csproj --no-restore
 ```

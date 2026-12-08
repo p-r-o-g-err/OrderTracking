@@ -83,3 +83,7 @@ app.MapControllers();
 app.MapHub<OrderStatusHub>("/hubs/order-status");
 
 app.Run();
+
+public partial class Program
+{
+}
