@@ -1,0 +1,98 @@
+using OrderTracking.Application.Interfaces;
+using OrderTracking.Application.Services;
+using OrderTracking.Domain.Entities;
+
+namespace OrderTracking.UnitTests;
+
+public class OrderServiceTests
+{
+    [Fact]
+    public async Task CreateAsync_PersistsOrderAndReturnsItsDetails()
+    {
+        var repository = new InMemoryOrderRepository();
+        var service = new OrderService(repository);
+
+        var result = await service.CreateAsync("Description", CancellationToken.None);
+
+        var savedOrder = Assert.Single(repository.Orders);
+        Assert.Equal(savedOrder.Id, result.Id);
+        Assert.Equal("ORD-000123", result.OrderNumber);
+        Assert.Equal("Description", result.Description);
+        Assert.Equal(savedOrder.Status, result.Status);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_ReturnsOrderWhenItExists()
+    {
+        var repository = new InMemoryOrderRepository();
+        var order = new Order("ORD-123", "Description");
+        repository.Orders.Add(order);
+        var service = new OrderService(repository);
+
+        var result = await service.GetByIdAsync(order.Id, CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal(order.Id, result.Id);
+        Assert.Equal(order.OrderNumber, result.OrderNumber);
+        Assert.Equal(order.Description, result.Description);
+        Assert.Equal(order.Status, result.Status);
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_ReturnsNullWhenOrderDoesNotExist()
+    {
+        var service = new OrderService(new InMemoryOrderRepository());
+
+        var result = await service.GetByIdAsync(Guid.NewGuid(), CancellationToken.None);
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task GetAllAsync_ReturnsAllOrders()
+    {
+        var repository = new InMemoryOrderRepository();
+        var firstOrder = new Order("ORD-123", "First order");
+        var secondOrder = new Order("ORD-124", "Second order");
+        repository.Orders.AddRange([firstOrder, secondOrder]);
+        var service = new OrderService(repository);
+
+        var result = await service.GetAllAsync(CancellationToken.None);
+
+        Assert.Collection(
+            result,
+            order =>
+            {
+                Assert.Equal(firstOrder.Id, order.Id);
+                Assert.Equal(firstOrder.OrderNumber, order.OrderNumber);
+                Assert.Equal(firstOrder.Description, order.Description);
+            },
+            order =>
+            {
+                Assert.Equal(secondOrder.Id, order.Id);
+                Assert.Equal(secondOrder.OrderNumber, order.OrderNumber);
+                Assert.Equal(secondOrder.Description, order.Description);
+            });
+    }
+
+    private sealed class InMemoryOrderRepository : IOrderRepository
+    {
+        public List<Order> Orders { get; } = [];
+        public long NextOrderSequenceValue { get; set; } = 123;
+
+        public Task<IReadOnlyList<Order>> GetAllAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Order>>(Orders.ToArray());
+
+        public Task<Order?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+            Task.FromResult(Orders.SingleOrDefault(order => order.Id == id));
+
+        public Task<long> GetNextOrderSequenceValueAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(NextOrderSequenceValue);
+
+        public Task AddAsync(Order order, CancellationToken cancellationToken)
+        {
+            Orders.Add(order);
+            return Task.CompletedTask;
+        }
+    }
+}

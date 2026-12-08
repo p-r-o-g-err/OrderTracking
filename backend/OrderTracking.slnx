@@ -1,3 +1,9 @@
 <Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/tests/" />
   <Project Path="src/OrderTracking.Api/OrderTracking.Api.csproj" />
+  <Project Path="src/OrderTracking.Application/OrderTracking.Application.csproj" Id="e0b3d090-214c-4192-a22a-3c0850d69469" />
+  <Project Path="src/OrderTracking.Domain/OrderTracking.Domain.csproj" Id="e570deb6-c5d0-410f-8d63-febbfc0214c7" />
+  <Project Path="src/OrderTracking.Infrastructure/OrderTracking.Infrastructure.csproj" Id="039a9d0b-7e8d-45ec-aa09-da2eafc7b9f6" />
+  <Project Path="tests/OrderTracking.UnitTests/OrderTracking.UnitTests.csproj" Id="a31e9b06-618e-4beb-9ecd-72badb5929e9" />
 </Solution>
