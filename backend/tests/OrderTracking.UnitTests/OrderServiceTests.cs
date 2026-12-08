@@ -1,5 +1,6 @@
 using OrderTracking.Application.Interfaces;
 using OrderTracking.Application.Services;
+using OrderTracking.Application.Events;
 using OrderTracking.Domain.Entities;
 using OrderTracking.Domain.Enums;
 
@@ -11,7 +12,7 @@ public class OrderServiceTests
     public async Task CreateAsync_PersistsOrderAndReturnsItsDetails()
     {
         var repository = new InMemoryOrderRepository();
-        var service = new OrderService(repository);
+        var service = new OrderService(repository, repository);
 
         var result = await service.CreateAsync("Description", CancellationToken.None);
 
@@ -29,7 +30,7 @@ public class OrderServiceTests
         var repository = new InMemoryOrderRepository();
         var order = new Order("ORD-123", "Description");
         repository.Orders.Add(order);
-        var service = new OrderService(repository);
+        var service = new OrderService(repository, repository);
 
         var result = await service.GetByIdAsync(order.Id, CancellationToken.None);
 
@@ -43,7 +44,8 @@ public class OrderServiceTests
     [Fact]
     public async Task GetByIdAsync_ReturnsNullWhenOrderDoesNotExist()
     {
-        var service = new OrderService(new InMemoryOrderRepository());
+        var repository = new InMemoryOrderRepository();
+        var service = new OrderService(repository, repository);
 
         var result = await service.GetByIdAsync(Guid.NewGuid(), CancellationToken.None);
 
@@ -57,7 +59,7 @@ public class OrderServiceTests
         var firstOrder = new Order("ORD-123", "First order");
         var secondOrder = new Order("ORD-124", "Second order");
         repository.Orders.AddRange([firstOrder, secondOrder]);
-        var service = new OrderService(repository);
+        var service = new OrderService(repository, repository);
 
         var result = await service.GetAllAsync(CancellationToken.None);
 
@@ -83,7 +85,7 @@ public class OrderServiceTests
         var repository = new InMemoryOrderRepository();
         var order = new Order("ORD-123", "Description");
         repository.Orders.Add(order);
-        var service = new OrderService(repository);
+        var service = new OrderService(repository, repository);
 
         var result = await service.ChangeStatusAsync(
             order.Id,
@@ -94,6 +96,9 @@ public class OrderServiceTests
         Assert.Equal(OrderStatus.Shipped, result.Status);
         Assert.Equal(OrderStatus.Shipped, order.Status);
         Assert.Equal(2, order.StatusHistory.Count);
+        var publishedEvent = Assert.Single(repository.StatusEvents);
+        Assert.Equal(order.Id, publishedEvent.OrderId);
+        Assert.Equal("Shipped", publishedEvent.Status);
         Assert.Single(repository.AddedStatusHistory);
         Assert.True(repository.SaveChangesCalled);
     }
@@ -102,7 +107,7 @@ public class OrderServiceTests
     public async Task ChangeStatusAsync_ReturnsNullWhenOrderDoesNotExist()
     {
         var repository = new InMemoryOrderRepository();
-        var service = new OrderService(repository);
+        var service = new OrderService(repository, repository);
 
         var result = await service.ChangeStatusAsync(
             Guid.NewGuid(),
@@ -119,20 +124,37 @@ public class OrderServiceTests
         var repository = new InMemoryOrderRepository();
         var order = new Order("ORD-123", "Description");
         repository.Orders.Add(order);
-        var service = new OrderService(repository);
+        var service = new OrderService(repository, repository);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => service.ChangeStatusAsync(order.Id, OrderStatus.Delivered, CancellationToken.None));
 
         Assert.Equal(OrderStatus.Created, order.Status);
         Assert.Empty(repository.AddedStatusHistory);
+        Assert.Empty(repository.StatusEvents);
         Assert.False(repository.SaveChangesCalled);
     }
 
-    private sealed class InMemoryOrderRepository : IOrderRepository
+    [Fact]
+    public async Task ChangeStatusAsync_DoesNotEnqueueEventWhenStatusIsUnchanged()
+    {
+        var repository = new InMemoryOrderRepository();
+        var order = new Order("ORD-123", "Description");
+        repository.Orders.Add(order);
+        var service = new OrderService(repository, repository);
+
+        await service.ChangeStatusAsync(order.Id, OrderStatus.Created, CancellationToken.None);
+
+        Assert.Empty(repository.StatusEvents);
+        Assert.Empty(repository.AddedStatusHistory);
+        Assert.False(repository.SaveChangesCalled);
+    }
+
+    private sealed class InMemoryOrderRepository : IOrderRepository, IOrderStatusEventOutbox
     {
         public List<Order> Orders { get; } = [];
         public List<OrderStatusHistory> AddedStatusHistory { get; } = [];
+        public List<OrderStatusChangedEvent> StatusEvents { get; } = [];
         public long NextOrderSequenceValue { get; set; } = 123;
         public bool SaveChangesCalled { get; private set; }
 
@@ -156,6 +178,9 @@ public class OrderServiceTests
 
         public void AddStatusHistory(OrderStatusHistory statusHistory) =>
             AddedStatusHistory.Add(statusHistory);
+
+        public void Enqueue(OrderStatusChangedEvent statusChangedEvent) =>
+            StatusEvents.Add(statusChangedEvent);
 
         public Task SaveChangesAsync(CancellationToken cancellationToken)
         {

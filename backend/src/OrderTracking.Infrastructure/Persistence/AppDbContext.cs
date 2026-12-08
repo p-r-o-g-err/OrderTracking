@@ -11,6 +11,7 @@ public sealed class AppDbContext : DbContext
     }
 
     public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -46,6 +47,22 @@ public sealed class AppDbContext : DbContext
             entity.Property(history => history.Status).HasConversion<string>().IsRequired();
             entity.Property(history => history.ChangedAt).IsRequired();
             entity.HasIndex(history => new { history.OrderId, history.ChangedAt });
+        });
+
+        modelBuilder.Entity<OutboxMessage>(entity =>
+        {
+            entity.HasKey(message => message.Id);
+            entity.Property(message => message.Topic).HasMaxLength(200).IsRequired();
+            entity.Property(message => message.MessageKey).HasMaxLength(200).IsRequired();
+            entity.Property(message => message.Payload).IsRequired();
+            entity.Property(message => message.CreatedAt).IsRequired();
+            entity.Property(message => message.LastError).HasMaxLength(2000);
+            entity.HasIndex(message => new
+            {
+                message.PublishedAt,
+                message.NextAttemptAt,
+                message.CreatedAt
+            });
         });
     }
 }

@@ -1,12 +1,15 @@
 using OrderTracking.Application.Interfaces;
 using OrderTracking.Application.Models;
 using OrderTracking.Application.Exceptions;
+using OrderTracking.Application.Events;
 using OrderTracking.Domain.Entities;
 using OrderTracking.Domain.Enums;
 
 namespace OrderTracking.Application.Services;
 
-public sealed class OrderService(IOrderRepository orderRepository) : IOrderService
+public sealed class OrderService(
+    IOrderRepository orderRepository,
+    IOrderStatusEventOutbox statusEventOutbox) : IOrderService
 {
     public async Task<IReadOnlyList<OrderDto>> GetAllAsync(CancellationToken cancellationToken)
     {
@@ -49,6 +52,13 @@ public sealed class OrderService(IOrderRepository orderRepository) : IOrderServi
         }
 
         orderRepository.AddStatusHistory(statusHistory);
+        statusEventOutbox.Enqueue(
+            new OrderStatusChangedEvent(
+                Guid.NewGuid(),
+                order.Id,
+                order.OrderNumber,
+                order.Status.ToString(),
+                statusHistory.ChangedAt));
         await orderRepository.SaveChangesAsync(cancellationToken);
 
         return Map(order);

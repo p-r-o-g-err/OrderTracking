@@ -1,0 +1,84 @@
+using Confluent.Kafka;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using OrderTracking.Infrastructure.Persistence;
+
+namespace OrderTracking.Api.BackgroundServices;
+
+public sealed class OutboxPublisher(
+    IServiceScopeFactory scopeFactory,
+    IProducer<string, string> producer,
+    ILogger<OutboxPublisher> logger) : BackgroundService
+{
+    private const int BatchSize = 20;
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            var foundMessages = await PublishBatchAsync(stoppingToken);
+            if (!foundMessages)
+            {
+                await Task.Delay(PollInterval, stoppingToken);
+            }
+        }
+    }
+
+    private async Task<bool> PublishBatchAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+        var dueAt = DateTimeOffset.UtcNow;
+        var messages = await context.OutboxMessages
+            .FromSqlInterpolated($"""
+                SELECT * FROM "OutboxMessages"
+                WHERE "PublishedAt" IS NULL
+                  AND ("NextAttemptAt" IS NULL OR "NextAttemptAt" <= {dueAt})
+                ORDER BY "CreatedAt"
+                LIMIT {BatchSize}
+                FOR UPDATE SKIP LOCKED
+                """)
+            .ToListAsync(cancellationToken);
+
+        if (messages.Count == 0)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return false;
+        }
+
+        foreach (var message in messages)
+        {
+            try
+            {
+                await producer.ProduceAsync(
+                    message.Topic,
+                    new Message<string, string>
+                    {
+                        Key = message.MessageKey,
+                        Value = message.Payload
+                    },
+                    cancellationToken);
+
+                message.MarkPublished(DateTimeOffset.UtcNow);
+            }
+            catch (KafkaException exception)
+            {
+                var retryAt = message.ScheduleRetry(DateTimeOffset.UtcNow, exception.Message);
+                logger.LogWarning(
+                    exception,
+                    "Kafka publish failed for outbox message {OutboxMessageId}; retry scheduled at {RetryAt}.",
+                    message.Id,
+                    retryAt);
+            }
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+}
