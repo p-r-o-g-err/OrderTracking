@@ -8,7 +8,9 @@ namespace OrderTracking.Api.Controllers;
 /// <summary>Provides operations for creating and retrieving orders.</summary>
 [ApiController]
 [Route("api/orders")]
-public sealed class OrdersController(IOrderService orderService) : ControllerBase
+public sealed class OrdersController(
+    IOrderService orderService,
+    ILogger<OrdersController> logger) : ControllerBase
 {
     /// <summary>Returns all orders.</summary>
     /// <param name="cancellationToken">Token used to cancel the request.</param>
@@ -50,7 +52,16 @@ public sealed class OrdersController(IOrderService orderService) : ControllerBas
         CancellationToken cancellationToken)
     {
         var order = await orderService.ChangeStatusAsync(id, request.Status, cancellationToken);
-        return order is null ? NotFound() : Ok(Map(order));
+        if (order is null)
+        {
+            return NotFound();
+        }
+
+        logger.LogInformation(
+            "Processed status update for order {OrderId}; current status is {Status}.",
+            order.Id,
+            order.Status);
+        return Ok(Map(order));
     }
 
     /// <summary>Creates a new order.</summary>
@@ -66,6 +77,11 @@ public sealed class OrdersController(IOrderService orderService) : ControllerBas
     {
         var order = await orderService.CreateAsync(request.Description, cancellationToken);
         var response = Map(order);
+
+        logger.LogInformation(
+            "Created order {OrderId} with order number {OrderNumber}.",
+            order.Id,
+            order.OrderNumber);
 
         return CreatedAtRoute(nameof(GetByIdAsync), new { id = response.Id }, response);
     }

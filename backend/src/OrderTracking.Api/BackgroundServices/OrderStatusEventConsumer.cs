@@ -60,13 +60,26 @@ public sealed class OrderStatusEventConsumer(
                         $"Kafka message at {result.TopicPartitionOffset} contains an empty event.");
 
                 ValidateEvent(statusChangedEvent, result.TopicPartitionOffset);
-                await SaveToInboxAsync(statusChangedEvent, payload, stoppingToken);
+                var isNewMessage = await SaveToInboxAsync(statusChangedEvent, payload, stoppingToken);
 
                 consumer.Commit(result);
-                logger.LogInformation(
-                    "Stored order status event {EventId} from Kafka offset {Offset}.",
-                    statusChangedEvent.EventId,
-                    result.TopicPartitionOffset);
+                if (isNewMessage)
+                {
+                    logger.LogInformation(
+                        "Stored order status event {EventId} for order {OrderId} with status {Status} from Kafka offset {Offset}.",
+                        statusChangedEvent.EventId,
+                        statusChangedEvent.OrderId,
+                        statusChangedEvent.Status,
+                        result.TopicPartitionOffset);
+                }
+                else
+                {
+                    logger.LogInformation(
+                        "Skipped duplicate order status event {EventId} for order {OrderId} from Kafka offset {Offset}.",
+                        statusChangedEvent.EventId,
+                        statusChangedEvent.OrderId,
+                        result.TopicPartitionOffset);
+                }
             }
         }
         finally
@@ -75,7 +88,7 @@ public sealed class OrderStatusEventConsumer(
         }
     }
 
-    private async Task SaveToInboxAsync(
+    private async Task<bool> SaveToInboxAsync(
         OrderStatusChangedEvent statusChangedEvent,
         string payload,
         CancellationToken cancellationToken)
@@ -99,6 +112,7 @@ public sealed class OrderStatusEventConsumer(
         }
 
         await transaction.CommitAsync(cancellationToken);
+        return !alreadyReceived;
     }
 
     private static void ValidateEvent(

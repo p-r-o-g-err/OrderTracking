@@ -64,6 +64,11 @@ public sealed class OutboxPublisher(
                     },
                     cancellationToken);
 
+                logger.LogInformation(
+                    "Published order status event {EventId} for order {OrderId} to Kafka topic {Topic}.",
+                    message.Id,
+                    message.MessageKey,
+                    message.Topic);
                 message.MarkPublished(DateTimeOffset.UtcNow);
             }
             catch (KafkaException exception)

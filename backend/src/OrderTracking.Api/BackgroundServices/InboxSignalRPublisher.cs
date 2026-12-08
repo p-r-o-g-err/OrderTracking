@@ -69,6 +69,11 @@ public sealed class InboxSignalRPublisher(
                     .Group(OrderStatusHub.GetGroupName(message.OrderId))
                     .SendAsync("OrderStatusChanged", statusChangedEvent, cancellationToken);
 
+                logger.LogInformation(
+                    "Dispatched order status event {EventId} for order {OrderId} with status {Status} to SignalR.",
+                    statusChangedEvent.EventId,
+                    statusChangedEvent.OrderId,
+                    statusChangedEvent.Status);
                 message.MarkNotified(DateTimeOffset.UtcNow);
             }
             catch (JsonException exception)

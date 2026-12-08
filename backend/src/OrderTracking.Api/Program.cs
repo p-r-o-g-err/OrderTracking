@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Confluent.Kafka;
+using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.EntityFrameworkCore;
 using OrderTracking.Api.BackgroundServices;
 using OrderTracking.Api.Hubs;
@@ -44,6 +45,13 @@ builder.Services.AddHostedService<OrderStatusEventConsumer>();
 builder.Services.AddHostedService<InboxSignalRPublisher>();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
+builder.Services.AddHttpLogging(options =>
+{
+    options.LoggingFields =
+        HttpLoggingFields.RequestMethod
+        | HttpLoggingFields.RequestPath
+        | HttpLoggingFields.ResponseStatusCode;
+});
 builder.Services.AddSignalR();
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -57,6 +65,7 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+app.UseHttpLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
