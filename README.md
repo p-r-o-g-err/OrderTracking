@@ -7,6 +7,7 @@
 - **Backend:** .NET 8, ASP.NET Core Web API, EF Core.
 - **Frontend:** React, TypeScript, Vite, React Query, SignalR client.
 - **Данные и события:** PostgreSQL, Apache Kafka, SignalR.
+- **Трассировка:** OpenTelemetry с экспортом в Jaeger.
 - **Запуск:** Docker Compose; Nginx раздаёт frontend и проксирует запросы к API.
 - **Тесты:** xUnit, интеграционные тесты с PostgreSQL через Testcontainers.
 
@@ -29,8 +30,9 @@ docker compose ps
 
 - Frontend: <http://localhost:5173>
 - Swagger API: <http://localhost:8080/swagger/index.html>
+- Traces (Jaeger): <http://localhost:16686>
 
-В окружении Development API автоматически применяет EF Core миграции и добавляет демонстрационные заказы, если таблица заказов пуста. Данные PostgreSQL и Kafka сохраняются в Docker volumes после остановки.
+В окружении Development API автоматически применяет EF Core миграции и добавляет демонстрационные заказы, если таблица заказов пуста. OpenTelemetry записывает HTTP, PostgreSQL и Kafka spans в Jaeger; локальное хранилище Jaeger временное. Данные PostgreSQL и Kafka сохраняются в Docker volumes после остановки.
 
 Остановить приложение:
 

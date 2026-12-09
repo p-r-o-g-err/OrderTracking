@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using Confluent.Kafka;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OrderTracking.Api.Diagnostics;
 using OrderTracking.Infrastructure.Persistence;
 
 namespace OrderTracking.Api.BackgroundServices;
@@ -53,6 +55,14 @@ public sealed class OutboxPublisher(
 
         foreach (var message in messages)
         {
+            using var activity = OrderTrackingActivitySource.Instance.StartActivity(
+                "kafka.produce",
+                ActivityKind.Producer);
+            activity?.SetTag("messaging.system", "kafka");
+            activity?.SetTag("messaging.destination.name", message.Topic);
+            activity?.SetTag("messaging.message.id", message.Id.ToString("D"));
+            activity?.SetTag("order.id", message.MessageKey);
+
             try
             {
                 await producer.ProduceAsync(
@@ -73,6 +83,7 @@ public sealed class OutboxPublisher(
             }
             catch (KafkaException exception)
             {
+                activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
                 var retryAt = message.ScheduleRetry(DateTimeOffset.UtcNow, exception.Message);
                 logger.LogWarning(
                     exception,

@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Confluent.Kafka;
 using Microsoft.EntityFrameworkCore;
+using OrderTracking.Api.Diagnostics;
 using OrderTracking.Application.Events;
 using OrderTracking.Domain.Enums;
 using OrderTracking.Infrastructure.Persistence;
@@ -46,6 +48,13 @@ public sealed class OrderStatusEventConsumer(
                     await Task.Delay(ConsumeRetryInterval, stoppingToken);
                     continue;
                 }
+
+                using var activity = OrderTrackingActivitySource.Instance.StartActivity(
+                    "kafka.process",
+                    ActivityKind.Consumer);
+                activity?.SetTag("messaging.system", "kafka");
+                activity?.SetTag("messaging.destination.name", result.Topic);
+                activity?.SetTag("messaging.kafka.offset", result.Offset.Value);
 
                 var payload = result.Message.Value;
                 if (string.IsNullOrWhiteSpace(payload))

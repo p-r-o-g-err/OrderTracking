@@ -2,7 +2,11 @@ using System.Text.Json.Serialization;
 using Confluent.Kafka;
 using Microsoft.AspNetCore.HttpLogging;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using OrderTracking.Api.BackgroundServices;
+using OrderTracking.Api.Diagnostics;
 using OrderTracking.Api.Hubs;
 using OrderTracking.Api.Middleware;
 using OrderTracking.Api.SeedData;
@@ -22,6 +26,21 @@ var kafkaConsumerGroupId = builder.Configuration["Kafka:ConsumerGroupId"]
     ?? throw new InvalidOperationException("Kafka consumer group ID is not configured.");
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService("OrderTracking.Api"))
+    .WithTracing(tracing =>
+    {
+        tracing
+            .AddAspNetCoreInstrumentation()
+            .AddNpgsql()
+            .AddSource(OrderTrackingActivitySource.Name);
+
+        if (!string.IsNullOrWhiteSpace(
+                builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+        {
+            tracing.AddOtlpExporter();
+        }
+    });
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IOrderStatusEventOutbox, OrderStatusEventOutbox>();
 builder.Services.AddScoped<IOrderService, OrderService>();
