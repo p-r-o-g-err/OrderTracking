@@ -71,8 +71,14 @@ frontend/
     providers/                     провайдеры приложения
     styles/                        SCSS-стили
     types/                         TypeScript-типы
+sql-task/
+  GetClientPayments.sql            решение задания 2
 docker-compose.yaml                сервисы приложения и инфраструктуры
 ```
+
+## Задание 2
+
+`sql-task\GetClientPayments.sql` содержит табличную функцию, которая возвращает сумму платежей по дням за указанный интервал дат, включая дни без платежей. Скрипт написан для MSSQL Server
 
 ## API и уведомления
 
