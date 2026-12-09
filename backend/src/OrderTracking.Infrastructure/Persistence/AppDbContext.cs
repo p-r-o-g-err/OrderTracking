@@ -33,6 +33,7 @@ public sealed class AppDbContext : DbContext
             entity.Property(order => order.Status).HasConversion<string>().IsRequired();
             entity.Property(order => order.CreatedAt).IsRequired();
             entity.Property(order => order.UpdatedAt).IsRequired();
+            entity.Property<uint>("xmin").IsRowVersion();
             entity.HasMany(order => order.StatusHistory)
                 .WithOne()
                 .HasForeignKey(history => history.OrderId)

@@ -4,10 +4,19 @@ import { useEffect, useState } from 'react'
 import { getApiBaseUrl, orderKeys } from '../api/orders'
 import type { OrderStatusChangedEvent } from '../types/order'
 
+export type OrderStatusRealtimeState =
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'disconnected'
+
 export function useOrderStatusRealtime(orderId?: string) {
   const queryClient = useQueryClient()
-  const [connectedScope, setConnectedScope] = useState<string | null>(null)
-  const scope = orderId === undefined ? 'orders' : orderId
+  const scope = orderId ?? 'orders'
+  const [connectionState, setConnectionState] = useState<{
+    scope: string
+    status: OrderStatusRealtimeState
+  }>({ scope, status: 'connecting' })
 
   useEffect(() => {
     if (orderId === '') return
@@ -20,13 +29,15 @@ export function useOrderStatusRealtime(orderId?: string) {
       .build()
 
     const subscribe = async () => {
+      if (!active) return
+
       if (orderId === undefined) {
         await connection.invoke('SubscribeToOrders')
       } else {
         await connection.invoke('SubscribeToOrder', orderId)
       }
 
-      if (active) setConnectedScope(scope)
+      if (active) setConnectionState({ scope, status: 'connected' })
     }
 
     const handleStatusChanged = (event: OrderStatusChangedEvent) => {
@@ -37,17 +48,24 @@ export function useOrderStatusRealtime(orderId?: string) {
 
     connection.on('OrderStatusChanged', handleStatusChanged)
     connection.onreconnecting(() => {
-      if (active) setConnectedScope(null)
+      if (active) setConnectionState({ scope, status: 'reconnecting' })
     })
     connection.onreconnected(() => {
-      void subscribe().catch((error: unknown) => {
-        if (!active) return
-        console.error('Unable to resubscribe to order updates.', error)
-        setConnectedScope(null)
-      })
+      void (async () => {
+        try {
+          await subscribe()
+          if (active) {
+            void queryClient.invalidateQueries({ queryKey: orderKeys.all })
+          }
+        } catch (error) {
+          if (!active) return
+          console.error('Unable to resubscribe to order updates.', error)
+          setConnectionState({ scope, status: 'disconnected' })
+        }
+      })()
     })
     connection.onclose(() => {
-      if (active) setConnectedScope(null)
+      if (active) setConnectionState({ scope, status: 'disconnected' })
     })
 
     void connection.start()
@@ -55,7 +73,7 @@ export function useOrderStatusRealtime(orderId?: string) {
       .catch((error: unknown) => {
         if (!active) return
         console.error('Unable to connect to the order updates hub.', error)
-        setConnectedScope(null)
+        setConnectionState({ scope, status: 'disconnected' })
       })
 
     return () => {
@@ -65,5 +83,6 @@ export function useOrderStatusRealtime(orderId?: string) {
     }
   }, [orderId, queryClient, scope])
 
-  return connectedScope === scope
+  if (orderId === '') return 'disconnected'
+  return connectionState.scope === scope ? connectionState.status : 'connecting'
 }

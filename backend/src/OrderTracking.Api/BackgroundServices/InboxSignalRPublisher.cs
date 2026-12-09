@@ -15,6 +15,7 @@ public sealed class InboxSignalRPublisher(
 {
     private const int BatchSize = 20;
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(2);
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
@@ -25,10 +26,25 @@ public sealed class InboxSignalRPublisher(
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            var foundMessages = await NotifyBatchAsync(stoppingToken);
-            if (!foundMessages)
+            try
             {
-                await Task.Delay(PollInterval, stoppingToken);
+                var foundMessages = await NotifyBatchAsync(stoppingToken);
+                if (!foundMessages)
+                {
+                    await Task.Delay(PollInterval, stoppingToken);
+                }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(
+                    exception,
+                    "Inbox SignalR dispatch failed; retrying in {RetryInterval}.",
+                    RetryInterval);
+                await Task.Delay(RetryInterval, stoppingToken);
             }
         }
     }

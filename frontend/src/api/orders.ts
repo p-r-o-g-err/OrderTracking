@@ -3,6 +3,16 @@ import type { Order, OrderDetails, OrderStatus } from '../types/order'
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '')
   .replace(/\/+$/, '')
 
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
 async function request<T>(
   path: string,
   init?: RequestInit,
@@ -23,25 +33,34 @@ async function request<T>(
       throw error
     }
 
-    throw new Error('Не удалось подключиться к серверу.')
+    throw new Error('Unable to connect to the server.')
   }
 
   if (!response.ok) {
-    const body = await response.json().catch(() => null) as {
+    type ErrorBody = {
       detail?: string
       title?: string
       errors?: Record<string, string[]>
-    } | null
+    }
+    let body: ErrorBody | null = null
+    try {
+      body = await response.json() as ErrorBody
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') {
+        throw error
+      }
+    }
 
     const validationErrors = body?.errors
       ? Object.values(body.errors).flat().join(' ')
       : undefined
 
-    throw new Error(
+    throw new ApiError(
       validationErrors ??
       body?.detail ??
       body?.title ??
-      `Ошибка запроса: ${response.status}`,
+      `Request failed with status ${response.status}`,
+      response.status,
     )
   }
 

@@ -95,7 +95,7 @@ docker-compose.yaml                сервисы приложения и инф
 Для интеграционных тестов нужен Docker Desktop: они запускают временный PostgreSQL-контейнер.
 
 ```powershell
-dotnet test backend\OrderTracking.slnx
+dotnet test backend\OrderTracking.sln
 ```
 
 Только unit-тесты:

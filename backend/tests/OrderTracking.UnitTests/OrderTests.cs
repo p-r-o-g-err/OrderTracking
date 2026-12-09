@@ -1,5 +1,6 @@
 using OrderTracking.Domain.Entities;
 using OrderTracking.Domain.Enums;
+using OrderTracking.Domain.Exceptions;
 
 namespace OrderTracking.UnitTests;
 
@@ -93,7 +94,7 @@ public class OrderTests
         var order = CreateOrderWithStatus(currentStatus);
         var historyCount = order.StatusHistory.Count;
 
-        Assert.Throws<InvalidOperationException>(() => order.ChangeStatus(nextStatus));
+        Assert.Throws<InvalidOrderStatusTransitionException>(() => order.ChangeStatus(nextStatus));
         Assert.Equal(currentStatus, order.Status);
         Assert.Equal(historyCount, order.StatusHistory.Count);
     }

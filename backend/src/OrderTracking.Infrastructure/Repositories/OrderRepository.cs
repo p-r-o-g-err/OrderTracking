@@ -53,6 +53,10 @@ public sealed class OrderRepository : IOrderRepository
         {
             await _context.SaveChangesAsync(cancellationToken);
         }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw new OrderConcurrencyException(exception);
+        }
         catch (DbUpdateException exception)
             when (exception.GetBaseException() is PostgresException
             {

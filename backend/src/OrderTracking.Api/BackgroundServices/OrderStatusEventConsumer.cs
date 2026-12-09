@@ -16,7 +16,7 @@ public sealed class OrderStatusEventConsumer(
     IConfiguration configuration,
     ILogger<OrderStatusEventConsumer> logger) : BackgroundService
 {
-    private static readonly TimeSpan ConsumeRetryInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(2);
 
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
@@ -29,47 +29,118 @@ public sealed class OrderStatusEventConsumer(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        consumer.Subscribe(_topic);
-
         try
         {
             while (!stoppingToken.IsCancellationRequested)
             {
-                ConsumeResult<string, string> result;
                 try
                 {
-                    result = await Task.Run(
+                    consumer.Subscribe(_topic);
+                    break;
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception exception)
+                {
+                    logger.LogError(
+                        exception,
+                        "Unable to subscribe to Kafka topic {Topic}; retrying in {RetryInterval}.",
+                        _topic,
+                        RetryInterval);
+                    await Task.Delay(RetryInterval, stoppingToken);
+                }
+            }
+
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                try
+                {
+                    var result = await Task.Run(
                         () => consumer.Consume(stoppingToken),
                         stoppingToken);
+                    await ProcessMessageWithRetryAsync(result, stoppingToken);
                 }
-                catch (ConsumeException exception) when (!exception.Error.IsFatal)
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
-                    logger.LogWarning(exception, "Kafka consume failed; retrying.");
-                    await Task.Delay(ConsumeRetryInterval, stoppingToken);
-                    continue;
+                    break;
                 }
-
-                using var activity = OrderTrackingActivitySource.Instance.StartActivity(
-                    "kafka.process",
-                    ActivityKind.Consumer);
-                activity?.SetTag("messaging.system", "kafka");
-                activity?.SetTag("messaging.destination.name", result.Topic);
-                activity?.SetTag("messaging.kafka.offset", result.Offset.Value);
-
-                var payload = result.Message.Value;
-                if (string.IsNullOrWhiteSpace(payload))
+                catch (Exception exception)
                 {
-                    throw new InvalidDataException(
-                        $"Kafka message at {result.TopicPartitionOffset} has an empty payload.");
+                    logger.LogError(
+                        exception,
+                        "Kafka consume failed; retrying in {RetryInterval}.",
+                        RetryInterval);
+                    await Task.Delay(RetryInterval, stoppingToken);
                 }
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            try
+            {
+                consumer.Close();
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "Failed to close the Kafka consumer cleanly.");
+            }
+        }
+    }
 
-                var statusChangedEvent =
-                    JsonSerializer.Deserialize<OrderStatusChangedEvent>(payload, SerializerOptions)
-                    ?? throw new InvalidDataException(
-                        $"Kafka message at {result.TopicPartitionOffset} contains an empty event.");
+    private async Task ProcessMessageWithRetryAsync(
+        ConsumeResult<string, string> result,
+        CancellationToken cancellationToken)
+    {
+        using var activity = OrderTrackingActivitySource.Instance.StartActivity(
+            "kafka.process",
+            ActivityKind.Consumer);
+        activity?.SetTag("messaging.system", "kafka");
+        activity?.SetTag("messaging.destination.name", result.Topic);
+        activity?.SetTag("messaging.kafka.offset", result.Offset.Value);
 
-                ValidateEvent(statusChangedEvent, result.TopicPartitionOffset);
-                var isNewMessage = await SaveToInboxAsync(statusChangedEvent, payload, stoppingToken);
+        string payload;
+        OrderStatusChangedEvent statusChangedEvent;
+        try
+        {
+            payload = result.Message.Value;
+            if (string.IsNullOrWhiteSpace(payload))
+            {
+                throw new InvalidDataException(
+                    $"Kafka message at {result.TopicPartitionOffset} has an empty payload.");
+            }
+
+            statusChangedEvent =
+                JsonSerializer.Deserialize<OrderStatusChangedEvent>(payload, SerializerOptions)
+                ?? throw new InvalidDataException(
+                    $"Kafka message at {result.TopicPartitionOffset} contains an empty event.");
+
+            ValidateEvent(statusChangedEvent, result.TopicPartitionOffset);
+        }
+        catch (Exception exception)
+            when (exception is JsonException or InvalidDataException or NotSupportedException)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+            logger.LogError(
+                exception,
+                "Discarding invalid Kafka message at {Offset}; committing its offset to avoid blocking the partition. No dead-letter queue is configured.",
+                result.TopicPartitionOffset);
+            await CommitInvalidMessageWithRetryAsync(result, cancellationToken);
+            return;
+        }
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                var isNewMessage = await SaveToInboxAsync(
+                    statusChangedEvent,
+                    payload,
+                    cancellationToken);
 
                 consumer.Commit(result);
                 if (isNewMessage)
@@ -89,11 +160,50 @@ public sealed class OrderStatusEventConsumer(
                         statusChangedEvent.OrderId,
                         result.TopicPartitionOffset);
                 }
+
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
+                logger.LogError(
+                    exception,
+                    "Failed to persist Kafka message at {Offset}; its offset remains uncommitted and will be retried in {RetryInterval}.",
+                    result.TopicPartitionOffset,
+                    RetryInterval);
+                await Task.Delay(RetryInterval, cancellationToken);
             }
         }
-        finally
+    }
+
+    private async Task CommitInvalidMessageWithRetryAsync(
+        ConsumeResult<string, string> result,
+        CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
         {
-            consumer.Close();
+            try
+            {
+                consumer.Commit(result);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(
+                    exception,
+                    "Could not commit invalid Kafka message offset {Offset}; retrying in {RetryInterval}.",
+                    result.TopicPartitionOffset,
+                    RetryInterval);
+                await Task.Delay(RetryInterval, cancellationToken);
+            }
         }
     }
 

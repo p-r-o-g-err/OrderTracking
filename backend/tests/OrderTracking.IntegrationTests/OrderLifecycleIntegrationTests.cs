@@ -9,8 +9,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OrderTracking.Api.BackgroundServices;
 using OrderTracking.Api.SeedData;
+using OrderTracking.Application.Exceptions;
 using OrderTracking.Domain.Entities;
+using OrderTracking.Domain.Enums;
 using OrderTracking.Infrastructure.Persistence;
+using OrderTracking.Infrastructure.Repositories;
 using Testcontainers.PostgreSql;
 
 namespace OrderTracking.IntegrationTests;
@@ -165,6 +168,64 @@ public sealed class OrderLifecycleIntegrationTests : IAsyncLifetime
 
         Assert.False(await DevelopmentDataSeeder.SeedAsync(dbContext));
         Assert.Equal(5, await dbContext.Orders.CountAsync());
+    }
+
+    [Fact]
+    public async Task ChangeStatus_ReturnsConflictForInvalidTransition()
+    {
+        using var createResponse = await _client.PostAsJsonAsync(
+            "/api/orders",
+            new { description = "Invalid transition test order" });
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        using var createdOrderJson = JsonDocument.Parse(
+            await createResponse.Content.ReadAsStringAsync());
+        var orderId = createdOrderJson.RootElement.GetProperty("id").GetGuid();
+
+        using var changeResponse = await _client.PatchAsJsonAsync(
+            $"/api/orders/{orderId}/status",
+            new { status = "Delivered" });
+
+        Assert.Equal(HttpStatusCode.Conflict, changeResponse.StatusCode);
+        using var problemJson = JsonDocument.Parse(await changeResponse.Content.ReadAsStringAsync());
+        Assert.Equal(
+            "The requested status transition is not allowed.",
+            problemJson.RootElement.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_RejectsStaleOrderUpdate()
+    {
+        using var createResponse = await _client.PostAsJsonAsync(
+            "/api/orders",
+            new { description = "Concurrent update test order" });
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        using var createdOrderJson = JsonDocument.Parse(
+            await createResponse.Content.ReadAsStringAsync());
+        var orderId = createdOrderJson.RootElement.GetProperty("id").GetGuid();
+
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var options = scope.ServiceProvider.GetRequiredService<DbContextOptions<AppDbContext>>();
+        await using var firstContext = new AppDbContext(options);
+        await using var secondContext = new AppDbContext(options);
+        var firstOrder = await firstContext.Orders.SingleAsync(order => order.Id == orderId);
+        var secondOrder = await secondContext.Orders.SingleAsync(order => order.Id == orderId);
+        var firstRepository = new OrderRepository(firstContext);
+        var secondRepository = new OrderRepository(secondContext);
+
+        firstRepository.AddStatusHistory(firstOrder.ChangeStatus(OrderStatus.Shipped)!);
+        await firstRepository.SaveChangesAsync(CancellationToken.None);
+
+        secondRepository.AddStatusHistory(secondOrder.ChangeStatus(OrderStatus.Cancelled)!);
+        await Assert.ThrowsAsync<OrderConcurrencyException>(
+            () => secondRepository.SaveChangesAsync(CancellationToken.None));
+
+        await using var verificationContext = new AppDbContext(options);
+        var savedOrder = await verificationContext.Orders
+            .AsNoTracking()
+            .SingleAsync(order => order.Id == orderId);
+        Assert.Equal(OrderStatus.Shipped, savedOrder.Status);
     }
 
     private void SetEnvironmentVariable(string name, string value)

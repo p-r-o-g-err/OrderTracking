@@ -3,6 +3,7 @@ using OrderTracking.Application.Services;
 using OrderTracking.Application.Events;
 using OrderTracking.Domain.Entities;
 using OrderTracking.Domain.Enums;
+using OrderTracking.Domain.Exceptions;
 
 namespace OrderTracking.UnitTests;
 
@@ -129,7 +130,7 @@ public class OrderServiceTests
         repository.Orders.Add(order);
         var service = new OrderService(repository, repository);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<InvalidOrderStatusTransitionException>(
             () => service.ChangeStatusAsync(order.Id, OrderStatus.Delivered, CancellationToken.None));
 
         Assert.Equal(OrderStatus.Created, order.Status);

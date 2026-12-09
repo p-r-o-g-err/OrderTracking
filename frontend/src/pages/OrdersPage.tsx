@@ -30,7 +30,7 @@ const dateFormatter = new Intl.DateTimeFormat('en', {
 const OrdersPage = () => {
     const queryClient = useQueryClient()
     const navigate = useNavigate()
-    const isLive = useOrderStatusRealtime()
+    const liveStatus = useOrderStatusRealtime()
     const ordersQuery = useQuery({
         queryKey: orderKeys.all,
         queryFn: ({ signal }) => getOrders(signal),
@@ -85,9 +85,15 @@ const OrdersPage = () => {
                     <h1>Orders</h1>
                 </div>
                 <div className="orders-page__heading-actions">
-                    <span className={`orders-page__live-indicator${isLive ? ' orders-page__live-indicator--connected' : ''}`} role="status">
+                    <span className={`orders-page__live-indicator${liveStatus === 'connected' ? ' orders-page__live-indicator--connected' : ''}`} role="status">
                         <span aria-hidden="true" />
-                        {isLive ? 'Live updates on' : 'Connecting to live updates'}
+                        {liveStatus === 'connected'
+                            ? 'Live updates on'
+                            : liveStatus === 'connecting'
+                                ? 'Connecting to live updates'
+                                : liveStatus === 'reconnecting'
+                                    ? 'Reconnecting to live updates'
+                                    : 'Live updates unavailable'}
                     </span>
                     <Button color="success" onClick={() => setModalOpen(true)}>+ New order</Button>
                 </div>

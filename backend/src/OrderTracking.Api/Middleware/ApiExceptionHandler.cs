@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using OrderTracking.Application.Exceptions;
+using OrderTracking.Domain.Exceptions;
 
 namespace OrderTracking.Api.Middleware;
 
@@ -18,8 +19,10 @@ internal sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) :
                 (StatusCodes.Status400BadRequest, "Invalid request", "The request contains invalid values."),
             OrderNumberAlreadyExistsException =>
                 (StatusCodes.Status409Conflict, "Conflict", "An order with this order number already exists."),
-            InvalidOperationException =>
-                (StatusCodes.Status409Conflict, "Conflict", "The requested operation conflicts with the current state."),
+            OrderConcurrencyException =>
+                (StatusCodes.Status409Conflict, "Conflict", "The order was changed by another request. Reload it and try again."),
+            InvalidOrderStatusTransitionException =>
+                (StatusCodes.Status409Conflict, "Conflict", "The requested status transition is not allowed."),
             _ => (0, null, null)
         };
 

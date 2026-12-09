@@ -16,15 +16,31 @@ public sealed class OutboxPublisher(
 {
     private const int BatchSize = 20;
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(2);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            var foundMessages = await PublishBatchAsync(stoppingToken);
-            if (!foundMessages)
+            try
             {
-                await Task.Delay(PollInterval, stoppingToken);
+                var foundMessages = await PublishBatchAsync(stoppingToken);
+                if (!foundMessages)
+                {
+                    await Task.Delay(PollInterval, stoppingToken);
+                }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(
+                    exception,
+                    "Outbox processing failed; retrying in {RetryInterval}.",
+                    RetryInterval);
+                await Task.Delay(RetryInterval, stoppingToken);
             }
         }
     }

@@ -9,7 +9,7 @@ import {
     Col,
     Row,
 } from 'reactstrap'
-import { changeOrderStatus, getOrder, orderKeys } from '../api/orders'
+import { ApiError, changeOrderStatus, getOrder, orderKeys } from '../api/orders'
 import ErrorState from '../components/common/ErrorState'
 import LoadingState from '../components/common/LoadingState'
 import StatusBadge from '../components/common/StatusBadge'
@@ -48,7 +48,7 @@ const historyStatusLabels: Record<OrderStatus, string> = {
 const OrderDetailPage = () => {
     const { orderId = '' } = useParams()
     const queryClient = useQueryClient()
-    const isLive = useOrderStatusRealtime(orderId)
+    const liveStatus = useOrderStatusRealtime(orderId)
 
     const orderQuery = useQuery({
         queryKey: orderKeys.detail(orderId),
@@ -58,6 +58,13 @@ const OrderDetailPage = () => {
 
     const statusMutation = useMutation({
         mutationFn: (status: OrderStatus) => changeOrderStatus(orderId, status),
+        onError: async (error) => {
+            if (error instanceof ApiError && error.status === 409) {
+                await queryClient.invalidateQueries({
+                    queryKey: orderKeys.detail(orderId),
+                })
+            }
+        },
         onSuccess: (updatedOrder) => {
             queryClient.setQueryData<OrderDetails>(orderKeys.detail(orderId), (current) => {
                 if (!current) return current
@@ -88,7 +95,8 @@ const OrderDetailPage = () => {
     if (orderQuery.isPending) return <LoadingState label="Loading order details" />
 
     if (orderQuery.isError) {
-        const notFound = orderQuery.error.message.includes('404')
+        const notFound = orderQuery.error instanceof ApiError
+            && orderQuery.error.status === 404
         return (
             <ErrorState
                 title={notFound ? 'Order not found' : 'Couldn’t load this order'}
@@ -108,9 +116,15 @@ const OrderDetailPage = () => {
                     <p className="order-detail__eyebrow">Order details</p>
                     <h1>{order.orderNumber} <StatusBadge status={order.status} /></h1>
                 </div>
-                <span className={`order-detail__live-indicator${isLive ? ' order-detail__live-indicator--connected' : ''}`} role="status">
+                <span className={`order-detail__live-indicator${liveStatus === 'connected' ? ' order-detail__live-indicator--connected' : ''}`} role="status">
                     <span />
-                    {isLive ? 'Live updates on' : 'Connecting to live updates'}
+                    {liveStatus === 'connected'
+                        ? 'Live updates on'
+                        : liveStatus === 'connecting'
+                            ? 'Connecting to live updates'
+                            : liveStatus === 'reconnecting'
+                                ? 'Reconnecting to live updates'
+                                : 'Live updates unavailable'}
                 </span>
             </header>
 

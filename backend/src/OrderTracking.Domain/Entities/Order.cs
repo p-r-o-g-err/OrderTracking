@@ -1,4 +1,5 @@
 using OrderTracking.Domain.Enums;
+using OrderTracking.Domain.Exceptions;
 
 namespace OrderTracking.Domain.Entities;
 
@@ -59,7 +60,7 @@ public class Order
 
         if (!isAllowedTransition)
         {
-            throw new InvalidOperationException(
+            throw new InvalidOrderStatusTransitionException(
                 $"Cannot change order status from {Status} to {status}.");
         }
 
