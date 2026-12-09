@@ -8,6 +8,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using OrderTracking.Api.BackgroundServices;
+using OrderTracking.Api.SeedData;
+using OrderTracking.Domain.Entities;
 using OrderTracking.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
 
@@ -131,6 +133,38 @@ public sealed class OrderLifecycleIntegrationTests : IAsyncLifetime
         Assert.Equal(outboxMessage.Id, eventJson.RootElement.GetProperty("eventId").GetGuid());
         Assert.Equal(orderId, eventJson.RootElement.GetProperty("orderId").GetGuid());
         Assert.Equal("Shipped", eventJson.RootElement.GetProperty("status").GetString());
+    }
+
+    [Fact]
+    public async Task DevelopmentDataSeeder_SeedsDemoOrdersOnceWithStatusHistory()
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        Assert.True(await DevelopmentDataSeeder.SeedAsync(dbContext));
+
+        var deliveredOrder = await dbContext.Orders
+            .AsNoTracking()
+            .Include(order => order.StatusHistory)
+            .SingleAsync(order => order.OrderNumber == "DEMO-1003");
+
+        Assert.Equal("Delivered", deliveredOrder.Status.ToString());
+        Assert.Equal(3, deliveredOrder.StatusHistory.Count);
+        Assert.Contains(
+            deliveredOrder.StatusHistory,
+            history => history.Status.ToString() == "Created");
+        Assert.Contains(
+            deliveredOrder.StatusHistory,
+            history => history.Status.ToString() == "Shipped");
+        Assert.Contains(
+            deliveredOrder.StatusHistory,
+            history => history.Status.ToString() == "Delivered");
+
+        dbContext.Orders.Add(new Order("REAL-1001", "Existing user order"));
+        await dbContext.SaveChangesAsync();
+
+        Assert.False(await DevelopmentDataSeeder.SeedAsync(dbContext));
+        Assert.Equal(5, await dbContext.Orders.CountAsync());
     }
 
     private void SetEnvironmentVariable(string name, string value)

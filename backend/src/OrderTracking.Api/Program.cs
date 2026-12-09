@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using OrderTracking.Api.BackgroundServices;
 using OrderTracking.Api.Hubs;
 using OrderTracking.Api.Middleware;
+using OrderTracking.Api.SeedData;
 using OrderTracking.Application.Interfaces;
 using OrderTracking.Application.Services;
 using OrderTracking.Infrastructure.Messaging;
@@ -72,6 +73,18 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await dbContext.Database.MigrateAsync();
+
+    if (await DevelopmentDataSeeder.SeedAsync(dbContext))
+    {
+        app.Logger.LogInformation("Seeded development database with demo orders.");
+    }
+}
 
 app.UseHttpLogging();
 app.UseExceptionHandler();

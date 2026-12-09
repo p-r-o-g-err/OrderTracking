@@ -4,7 +4,7 @@
 
 ## Запуск backend через Docker Compose
 
-Требуются Docker Desktop и .NET SDK 8 (для применения EF Core миграций).
+Требуется Docker Desktop.
 
 Из корня репозитория в PowerShell:
 
@@ -13,18 +13,9 @@ if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up -d postgres kafka
 ```
 
-Дождитесь состояния `healthy` у PostgreSQL и Kafka (`docker compose ps`). Затем примените миграции:
+Дождитесь состояния `healthy` у PostgreSQL и Kafka (`docker compose ps`). Настройки по умолчанию в `.env.example` должны совпадать с локальной строкой подключения в `backend\src\OrderTracking.Api\appsettings.Development.json`. Если меняете имя базы, пользователя или пароль, обновите и строку подключения.
 
-```powershell
-Set-Location backend
-dotnet tool restore
-dotnet tool run dotnet-ef -- database update --project src\OrderTracking.Infrastructure\OrderTracking.Infrastructure.csproj --startup-project src\OrderTracking.Api\OrderTracking.Api.csproj
-Set-Location ..
-```
-
-Настройки по умолчанию в `.env.example` должны совпадать с локальной строкой подключения в `backend\src\OrderTracking.Api\appsettings.Development.json`. Если меняете имя базы, пользователя или пароль, обновите и строку подключения.
-
-Запустите API:
+Запустите API. В окружении Development приложение автоматически применит EF Core миграции и добавит демонстрационные заказы, только если таблица заказов пуста:
 
 ```powershell
 docker compose --profile api up --build -d
