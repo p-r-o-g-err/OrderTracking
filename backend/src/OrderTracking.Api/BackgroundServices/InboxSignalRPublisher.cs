@@ -66,7 +66,10 @@ public sealed class InboxSignalRPublisher(
                     ?? throw new JsonException("Inbox payload contains an empty event.");
 
                 await hubContext.Clients
-                    .Group(OrderStatusHub.GetGroupName(message.OrderId))
+                    .Groups([
+                        OrderStatusHub.GetGroupName(message.OrderId),
+                        OrderStatusHub.OrdersGroupName
+                    ])
                     .SendAsync("OrderStatusChanged", statusChangedEvent, cancellationToken);
 
                 logger.LogInformation(

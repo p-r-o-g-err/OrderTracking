@@ -39,6 +39,9 @@ public class OrderServiceTests
         Assert.Equal(order.OrderNumber, result.OrderNumber);
         Assert.Equal(order.Description, result.Description);
         Assert.Equal(order.Status, result.Status);
+        var initialHistory = Assert.Single(result.StatusHistory);
+        Assert.Equal(OrderStatus.Created, initialHistory.Status);
+        Assert.Equal(order.CreatedAt, initialHistory.ChangedAt);
     }
 
     [Fact]

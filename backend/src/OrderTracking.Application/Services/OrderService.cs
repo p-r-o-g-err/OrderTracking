@@ -17,10 +17,10 @@ public sealed class OrderService(
         return orders.Select(Map).ToArray();
     }
 
-    public async Task<OrderDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<OrderDetailsDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
         var order = await orderRepository.GetByIdAsync(id, cancellationToken);
-        return order is null ? null : Map(order);
+        return order is null ? null : MapDetails(order);
     }
 
     public async Task<OrderDto> CreateAsync(string description, CancellationToken cancellationToken)
@@ -72,4 +72,18 @@ public sealed class OrderService(
             order.Status,
             order.CreatedAt,
             order.UpdatedAt);
+
+    private static OrderDetailsDto MapDetails(Order order) =>
+        new(
+            order.Id,
+            order.OrderNumber,
+            order.Description,
+            order.Status,
+            order.CreatedAt,
+            order.UpdatedAt,
+            order.StatusHistory
+                .OrderBy(history => history.ChangedAt)
+                .ThenBy(history => history.Id)
+                .Select(history => new OrderStatusHistoryDto(history.Status, history.ChangedAt))
+                .ToArray());
 }

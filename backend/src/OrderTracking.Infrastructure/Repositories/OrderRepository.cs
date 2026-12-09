@@ -26,6 +26,7 @@ public sealed class OrderRepository : IOrderRepository
     public async Task<Order?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
         await _context.Orders
             .AsNoTracking()
+            .Include(order => order.StatusHistory)
             .SingleOrDefaultAsync(order => order.Id == id, cancellationToken);
 
     public Task<Order?> GetTrackedByIdAsync(Guid id, CancellationToken cancellationToken) =>

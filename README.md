@@ -44,13 +44,35 @@ docker compose --profile api down
 
 Данные PostgreSQL и Kafka хранятся в Docker volumes и сохраняются после остановки.
 
+## Запуск frontend
+
+Нужен Node.js 20.19+ или 22.12+.
+
+```powershell
+Set-Location frontend
+npm ci
+npm run dev
+```
+
+Vite запустит приложение по адресу <http://localhost:5173> и будет проксировать запросы `/api` и `/hubs` на `http://localhost:8080`. Перед запуском frontend поднимите backend по инструкции выше. При необходимости другой API URL можно задать через `VITE_API_BASE_URL`.
+
+Запустить backend и собранный frontend в Docker:
+
+```powershell
+docker compose --profile api --profile frontend up --build -d
+```
+
+Frontend будет доступен по адресу <http://localhost:5173>.
+
+В Docker запросы `/api` и `/hubs` проксируются через Nginx на backend внутри Compose-сети. Для запуска frontend-контейнера используйте оба профиля, как в команде выше.
+
 ## API и уведомления
 
 - `GET /api/orders` — список заказов.
 - `GET /api/orders/{id}` — заказ по идентификатору.
 - `POST /api/orders` — создание заказа; тело, например: `{"description":"First test order"}`.
 - `PATCH /api/orders/{id}/status` — смена статуса; тело, например: `{"status":"Shipped"}`.
-- `/hubs/order-status` — SignalR hub. Вызовите `SubscribeToOrder(orderId)`, чтобы получать событие `OrderStatusChanged` по этому заказу.
+- `/hubs/order-status` — SignalR hub. Вызовите `SubscribeToOrders()`, чтобы получать события об изменениях любых заказов, или `SubscribeToOrder(orderId)`, чтобы получать события только по выбранному заказу. В обоих случаях отправляется событие `OrderStatusChanged`.
 
 Дополнительные примеры HTTP-запросов находятся в `backend\src\OrderTracking.Api\OrderTracking.Api.http`.
 

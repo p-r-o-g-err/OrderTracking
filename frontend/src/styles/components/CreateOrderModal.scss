@@ -1,0 +1,17 @@
+.create-order-modal {
+  &__eyebrow {
+    display: block;
+    margin-bottom: 4px;
+    color: #18795b;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  &__title {
+    display: block;
+    font-size: 18px;
+    font-weight: 700;
+  }
+}

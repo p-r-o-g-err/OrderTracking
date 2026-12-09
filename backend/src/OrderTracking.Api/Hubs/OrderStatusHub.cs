@@ -4,6 +4,11 @@ namespace OrderTracking.Api.Hubs;
 
 public sealed class OrderStatusHub : Hub
 {
+    public const string OrdersGroupName = "orders";
+
+    public Task SubscribeToOrders() =>
+        Groups.AddToGroupAsync(Context.ConnectionId, OrdersGroupName);
+
     public Task SubscribeToOrder(Guid orderId)
     {
         if (orderId == Guid.Empty)

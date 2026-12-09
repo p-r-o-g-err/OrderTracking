@@ -45,6 +45,14 @@ builder.Services.AddHostedService<OrderStatusEventConsumer>();
 builder.Services.AddHostedService<InboxSignalRPublisher>();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("Frontend", policy =>
+        policy.WithOrigins("http://localhost:5173")
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials());
+});
 builder.Services.AddHttpLogging(options =>
 {
     options.LoggingFields =
@@ -77,6 +85,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseCors("Frontend");
 app.UseAuthorization();
 
 app.MapControllers();

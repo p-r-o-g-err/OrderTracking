@@ -1,0 +1,277 @@
+.orders-page {
+  &__heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 24px;
+
+    h1 {
+      margin: 0 0 5px;
+      color: #17231f;
+      font-size: 30px;
+      font-weight: 700;
+      letter-spacing: -1px;
+    }
+  }
+
+  &__eyebrow {
+    margin: 0 0 7px;
+    color: #18795b;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  &__heading-actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  &__live-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: #87918a;
+    font-size: 10px;
+    white-space: nowrap;
+
+    &--connected {
+      color: #218257;
+    }
+
+    span {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+  }
+
+  &__summary {
+    row-gap: 12px;
+    margin-bottom: 22px;
+  }
+
+  &__stat-card {
+    height: 100%;
+    border-color: #e7ece7;
+    box-shadow: 0 3px 12px rgb(31 55 42 / 3%);
+
+    .card-body {
+      position: relative;
+      padding: 16px;
+    }
+
+    p {
+      margin: 0 0 7px;
+      color: #77827c;
+      font-size: 11px;
+    }
+
+    strong {
+      color: #1d2b24;
+      font-size: 24px;
+    }
+  }
+
+  &__stat-mark {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+
+    &--neutral { background: #81958a; }
+    &--warning { background: #d39a3c; }
+    &--success { background: #39825a; }
+    &--danger { background: #b76a63; }
+  }
+
+  &__orders-card {
+    overflow: hidden;
+    border-color: #e6ebe6;
+    box-shadow: 0 4px 16px rgb(31 55 42 / 3%);
+  }
+
+  &__toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    border-bottom: 1px solid #edf0ed;
+  }
+
+  &__table-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+
+    h2 {
+      margin: 0;
+      color: #25332b;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    span {
+      min-width: 22px;
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: #64746a;
+      background: #f1f4f1;
+      font-size: 10px;
+      text-align: center;
+    }
+  }
+
+  &__filters {
+    display: flex;
+    width: min(390px, 65%);
+    gap: 8px;
+
+    input[type='search'] {
+      flex: 1;
+    }
+
+    select {
+      width: 135px;
+    }
+  }
+
+  &__table {
+    margin: 0;
+    font-size: 11px;
+
+    th {
+      padding: 10px 16px;
+      color: #89948c;
+      background: #fbfcfb;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 13px 16px;
+      color: #4a5850;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+  }
+
+  &__order-number {
+    color: #236d52;
+    font-weight: 700;
+    text-decoration: none;
+
+    &:hover {
+      color: #125d47;
+      text-decoration: underline;
+    }
+  }
+
+  &__description {
+    display: block;
+    max-width: 250px;
+    overflow: hidden;
+    color: #24332b;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__updated {
+    display: block;
+    margin-top: 3px;
+    color: #97a099;
+    font-size: 9px;
+  }
+
+  &__view-link {
+    color: #668075;
+    font-size: 10px;
+    font-weight: 700;
+    text-decoration: none;
+
+    &:hover {
+      color: #125d47;
+      text-decoration: underline;
+    }
+  }
+
+  &__empty-state {
+    padding: 44px 20px;
+    text-align: center;
+
+    h3 {
+      margin: 0 0 5px;
+      font-size: 15px;
+    }
+
+    p {
+      margin: 0 0 14px;
+      color: #89938d;
+      font-size: 11px;
+    }
+  }
+}
+
+@media (max-width: 760px) {
+  .orders-page {
+    &__heading {
+      align-items: flex-start;
+
+      h1 {
+        font-size: 26px;
+      }
+    }
+
+    &__heading-actions {
+      align-items: flex-end;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    &__summary {
+      margin-right: -6px;
+      margin-left: -6px;
+
+      > * {
+        padding-right: 6px;
+        padding-left: 6px;
+      }
+    }
+
+    &__toolbar {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    &__filters {
+      width: 100%;
+    }
+
+    &__table {
+      th,
+      td {
+        padding-right: 11px;
+        padding-left: 11px;
+      }
+    }
+  }
+}
+
+@media (max-width: 430px) {
+  .orders-page__heading > .btn {
+    padding-right: 9px;
+    padding-left: 9px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+}

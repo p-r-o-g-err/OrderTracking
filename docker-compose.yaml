@@ -83,6 +83,17 @@ services:
       kafka-init:
         condition: service_completed_successfully
 
+  frontend:
+    profiles: ["frontend"]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_started
+
 volumes:
   postgres_data:
   kafka_storage:

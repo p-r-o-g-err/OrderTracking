@@ -78,6 +78,10 @@ public sealed class OrderLifecycleIntegrationTests : IAsyncLifetime
 
         using var getOrderJson = JsonDocument.Parse(await getResponse.Content.ReadAsStringAsync());
         Assert.Equal(orderId, getOrderJson.RootElement.GetProperty("id").GetGuid());
+        var initialHistory = getOrderJson.RootElement.GetProperty("statusHistory");
+        Assert.Equal(1, initialHistory.GetArrayLength());
+        Assert.Equal("Created", initialHistory[0].GetProperty("status").GetString());
+        Assert.True(initialHistory[0].GetProperty("changedAt").TryGetDateTimeOffset(out _));
 
         using var getAllResponse = await _client.GetAsync("/api/orders");
         Assert.Equal(HttpStatusCode.OK, getAllResponse.StatusCode);
@@ -94,6 +98,16 @@ public sealed class OrderLifecycleIntegrationTests : IAsyncLifetime
         using var updatedOrderJson = JsonDocument.Parse(
             await patchResponse.Content.ReadAsStringAsync());
         Assert.Equal("Shipped", updatedOrderJson.RootElement.GetProperty("status").GetString());
+
+        using var updatedDetailsResponse = await _client.GetAsync($"/api/orders/{orderId}");
+        Assert.Equal(HttpStatusCode.OK, updatedDetailsResponse.StatusCode);
+        using var updatedDetailsJson = JsonDocument.Parse(
+            await updatedDetailsResponse.Content.ReadAsStringAsync());
+        var updatedHistory = updatedDetailsJson.RootElement.GetProperty("statusHistory");
+        Assert.Equal(2, updatedHistory.GetArrayLength());
+        Assert.Equal("Created", updatedHistory[0].GetProperty("status").GetString());
+        Assert.Equal("Shipped", updatedHistory[1].GetProperty("status").GetString());
+        Assert.True(updatedHistory[1].GetProperty("changedAt").TryGetDateTimeOffset(out _));
 
         using var missingOrderResponse = await _client.GetAsync($"/api/orders/{Guid.NewGuid()}");
         Assert.Equal(HttpStatusCode.NotFound, missingOrderResponse.StatusCode);

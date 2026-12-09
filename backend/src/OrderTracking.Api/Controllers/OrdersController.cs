@@ -27,14 +27,14 @@ public sealed class OrdersController(
     /// <param name="id">Unique identifier of the order.</param>
     /// <param name="cancellationToken">Token used to cancel the request.</param>
     [HttpGet("{id:guid}", Name = nameof(GetByIdAsync))]
-    [ProducesResponseType(typeof(OrderResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(OrderDetailsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<OrderResponse>> GetByIdAsync(
+    public async Task<ActionResult<OrderDetailsResponse>> GetByIdAsync(
         Guid id,
         CancellationToken cancellationToken)
     {
         var order = await orderService.GetByIdAsync(id, cancellationToken);
-        return order is null ? NotFound() : Ok(Map(order));
+        return order is null ? NotFound() : Ok(MapDetails(order));
     }
 
     /// <summary>Changes the status of an order.</summary>
@@ -94,4 +94,16 @@ public sealed class OrdersController(
             order.Status,
             order.CreatedAt,
             order.UpdatedAt);
+
+    private static OrderDetailsResponse MapDetails(OrderDetailsDto order) =>
+        new(
+            order.Id,
+            order.OrderNumber,
+            order.Description,
+            order.Status,
+            order.CreatedAt,
+            order.UpdatedAt,
+            order.StatusHistory
+                .Select(history => new OrderStatusHistoryResponse(history.Status, history.ChangedAt))
+                .ToArray());
 }
