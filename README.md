@@ -1,83 +1,97 @@
 # Order Tracking
 
-Веб-приложение для создания заказов и отслеживания их статусов. Сейчас реализован backend на .NET 8, ASP.NET Core, EF Core, PostgreSQL, Kafka и SignalR.
+Веб-приложение для создания заказов и отслеживания их статусов с обновлениями в реальном времени.
 
-## Запуск backend через Docker Compose
+## Стек
 
-Требуется Docker Desktop.
+- **Backend:** .NET 8, ASP.NET Core Web API, EF Core.
+- **Frontend:** React, TypeScript, Vite, React Query, SignalR client.
+- **Данные и события:** PostgreSQL, Apache Kafka, SignalR.
+- **Запуск:** Docker Compose; Nginx раздаёт frontend и проксирует запросы к API.
+- **Тесты:** xUnit, интеграционные тесты с PostgreSQL через Testcontainers.
 
-Из корня репозитория в PowerShell:
+## Быстрый запуск всего приложения
+
+Нужен Docker Desktop с запущенным Docker Engine. Выполняйте команды из корня репозитория в PowerShell:
 
 ```powershell
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-docker compose up -d postgres kafka
-```
-
-Дождитесь состояния `healthy` у PostgreSQL и Kafka (`docker compose ps`). Настройки по умолчанию в `.env.example` должны совпадать с локальной строкой подключения в `backend\src\OrderTracking.Api\appsettings.Development.json`. Если меняете имя базы, пользователя или пароль, обновите и строку подключения.
-
-Запустите API. В окружении Development приложение автоматически применит EF Core миграции и добавит демонстрационные заказы, только если таблица заказов пуста:
-
-```powershell
-docker compose --profile api up --build -d
-```
-
-Compose создаст Kafka topic до запуска API. Swagger UI будет доступен по адресу <http://localhost:8080/swagger/index.html>. Логи сервисов:
-
-```powershell
-docker compose logs -f backend
-```
-
-Остановка:
-
-```powershell
-docker compose --profile api down
-```
-
-Данные PostgreSQL и Kafka хранятся в Docker volumes и сохраняются после остановки.
-
-## Запуск frontend
-
-Нужен Node.js 20.19+ или 22.12+.
-
-```powershell
-Set-Location frontend
-npm ci
-npm run dev
-```
-
-Vite запустит приложение по адресу <http://localhost:5173> и будет проксировать запросы `/api` и `/hubs` на `http://localhost:8080`. Перед запуском frontend поднимите backend по инструкции выше. При необходимости другой API URL можно задать через `VITE_API_BASE_URL`.
-
-Запустить backend и собранный frontend в Docker:
-
-```powershell
 docker compose --profile api --profile frontend up --build -d
 ```
 
-Frontend будет доступен по адресу <http://localhost:5173>.
+При первом запуске дождитесь готовности сервисов:
 
-В Docker запросы `/api` и `/hubs` проксируются через Nginx на backend внутри Compose-сети. Для запуска frontend-контейнера используйте оба профиля, как в команде выше.
+```powershell
+docker compose ps
+```
+
+Откройте приложение:
+
+- Frontend: <http://localhost:5173>
+- Swagger API: <http://localhost:8080/swagger/index.html>
+
+В окружении Development API автоматически применяет EF Core миграции и добавляет демонстрационные заказы, если таблица заказов пуста. Данные PostgreSQL и Kafka сохраняются в Docker volumes после остановки.
+
+Остановить приложение:
+
+```powershell
+docker compose --profile api --profile frontend down
+```
+
+Команда `down` сохраняет данные. Не добавляйте `-v`, если не хотите удалить volumes с данными PostgreSQL и Kafka.
+
+Посмотреть логи:
+
+```powershell
+docker compose logs -f
+```
+
+Настройки Docker Compose находятся в `.env.example`. Перед запуском создайте `.env` из этого файла; при необходимости измените параметры подключения и порты.
+
+## Структура проекта
+
+```text
+backend/
+  src/
+    OrderTracking.Api/            HTTP API, SignalR hub, фоновые службы и запуск
+    OrderTracking.Application/    прикладные сценарии, DTO и интерфейсы
+    OrderTracking.Domain/         сущности, статусы и бизнес-правила
+    OrderTracking.Infrastructure/ PostgreSQL, EF Core, репозитории и Kafka
+  tests/
+    OrderTracking.UnitTests/
+    OrderTracking.IntegrationTests/
+frontend/
+  src/
+    api/                           HTTP-запросы к API
+    components/                    общие компоненты и компоненты заказов
+    hooks/                         клиентские хуки, включая SignalR
+    pages/                         страницы списка и деталей заказа
+    providers/                     провайдеры приложения
+    styles/                        SCSS-стили
+    types/                         TypeScript-типы
+docker-compose.yaml                сервисы приложения и инфраструктуры
+```
 
 ## API и уведомления
 
 - `GET /api/orders` — список заказов.
-- `GET /api/orders/{id}` — заказ по идентификатору.
-- `POST /api/orders` — создание заказа; тело, например: `{"description":"First test order"}`.
-- `PATCH /api/orders/{id}/status` — смена статуса; тело, например: `{"status":"Shipped"}`.
-- `/hubs/order-status` — SignalR hub. Вызовите `SubscribeToOrders()`, чтобы получать события об изменениях любых заказов, или `SubscribeToOrder(orderId)`, чтобы получать события только по выбранному заказу. В обоих случаях отправляется событие `OrderStatusChanged`.
+- `GET /api/orders/{id}` — заказ с историей статусов.
+- `POST /api/orders` — создать заказ; пример тела: `{"description":"First test order"}`.
+- `PATCH /api/orders/{id}/status` — изменить статус; пример тела: `{"status":"Shipped"}`.
+- `/hubs/order-status` — SignalR hub. `SubscribeToOrders()` подписывает на изменения всех заказов, `SubscribeToOrder(orderId)` — выбранного заказа. Событие: `OrderStatusChanged`.
 
-Дополнительные примеры HTTP-запросов находятся в `backend\src\OrderTracking.Api\OrderTracking.Api.http`.
+Примеры HTTP-запросов находятся в `backend\src\OrderTracking.Api\OrderTracking.Api.http`.
 
 ## Тесты
 
-Интеграционные тесты запускают временный PostgreSQL-контейнер, поэтому для них нужен Docker Desktop.
+Для интеграционных тестов нужен Docker Desktop: они запускают временный PostgreSQL-контейнер.
 
 ```powershell
-dotnet restore backend\OrderTracking.slnx --source https://api.nuget.org/v3/index.json
-dotnet test backend\OrderTracking.slnx --no-restore
+dotnet test backend\OrderTracking.slnx
 ```
 
 Только unit-тесты:
 
 ```powershell
-dotnet test backend\tests\OrderTracking.UnitTests\OrderTracking.UnitTests.csproj --no-restore
+dotnet test backend\tests\OrderTracking.UnitTests\OrderTracking.UnitTests.csproj
 ```
